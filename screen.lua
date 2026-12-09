@@ -131,18 +131,10 @@ function PegSolitaireScreen:init()
             first = self:_nextUnsolved(self:_getBoardId())
         end
         self:_startPuzzle(first)
-    elseif self:_warnOn() then
-        -- A restored game gets its warning back -- once the screen is up,
-        -- so the check (up to a second on an e-reader) never delays it.
-        local board = self.board
-        UIManager:tickAfterNext(function()
-            if self.board ~= board or board:isOver() or board:isShowingSolution() then return end
-            board:warnCheck()
-            self:_updateButtons()
-            self:updateStatus()
-        end)
     end
     ScreenBase.init(self)
+    -- A restored game gets its warning back, once the screen is up.
+    self:_scheduleWarnCheck()
 end
 
 function PegSolitaireScreen:serializeState()
@@ -222,6 +214,7 @@ end
 
 function PegSolitaireScreen:_startPuzzle(pz, daily)
     if not pz or not self.board:setPuzzle(pz, daily) then return false end
+    self:_cancelWarnCheck()
     self.hint_cell = nil
     self:_save()
     return true
@@ -321,18 +314,42 @@ function PegSolitaireScreen:_flash(msg)
     if UIManager.forceRePaint then pcall(UIManager.forceRePaint, UIManager) end
 end
 
--- After anything that changed the pegs: the quick solvability check, the
--- save, the end-of-game record and one repaint.
+-- After anything that changed the pegs: the save, the end-of-game record and
+-- one repaint, then the quick solvability check.
 function PegSolitaireScreen:_afterMove(msg)
-    local b = self.board
     self.hint_cell = nil
-    if self:_warnOn() and not b:isOver() and not b:isShowingSolution() then
-        b:warnCheck()
-    end
     self:_recordEnd()
     self:_save()
     self:_updateButtons()
     self:updateStatus(msg)
+    self:_scheduleWarnCheck()
+end
+
+-- "Warn if unsolvable": the check takes up to WARN_TIME of the e-reader's
+-- CPU, so it runs once the jump is on screen (a scheduled action comes after
+-- the repaint), and the status line shows the warning when it says "no". The
+-- check is dropped when the pegs have changed in between, or the screen has
+-- closed (self:schedule).
+function PegSolitaireScreen:_scheduleWarnCheck()
+    self:_cancelWarnCheck()
+    local b = self.board
+    if not self:_warnOn() or not b.puzzle or b:isOver() or b:isShowingSolution() then return end
+    local pegs = table.concat(b.pegs)
+    self._warn_action = self:schedule(0.05, function()
+        self._warn_action = nil
+        if self.board ~= b or b:isOver() or b:isShowingSolution()
+                or table.concat(b.pegs) ~= pegs or not self:_warnOn() then
+            return
+        end
+        if b:warnCheck() == "no" then self:updateStatus() end
+    end)
+end
+
+function PegSolitaireScreen:_cancelWarnCheck()
+    if self._warn_action then
+        UIManager:unschedule(self._warn_action)
+        self._warn_action = nil
+    end
 end
 
 function PegSolitaireScreen:onHoleTap(i)
@@ -381,6 +398,7 @@ function PegSolitaireScreen:onToggleWarn()
     if self:_warnOn() then
         self:_afterMove()
     else
+        self:_cancelWarnCheck()
         self.board.warn_state = nil
         self:updateStatus()
     end

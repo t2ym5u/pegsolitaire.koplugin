@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.10] - 2026-12-09
+
+### Fixed
+- With "Warn if unsolvable" on (the default), each jump shows at once: the
+  solvability check (up to a second on an e-reader) now runs after the board
+  and status line are repainted, and the warning appears when it is done.
+  The check of a restored game no longer runs after the screen has closed.
+
+### Changed
+- Picks up game-common 1.23.0: timers and play time stop while the reader
+  sleeps, and a saved game that can no longer be read offers to start a new
+  one instead of keeping the game from opening.
+
+
 ## [1.1.9] - 2026-12-09
 
 ### Changed

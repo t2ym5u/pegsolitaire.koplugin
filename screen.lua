@@ -23,6 +23,7 @@ local T               = require("ffi/util").template
 
 local ScreenBase  = require("screen_base")
 local DailySeed   = require("daily_seed")
+local PuzzleStats = require("puzzle_stats")
 local GenProgress = require("gen_progress")
 local MenuHelper  = require("menu_helper")
 local Geometry    = lrequire("geometry")
@@ -90,6 +91,13 @@ local BOARD_LABELS = {
     triangle  = _("Triangle (15 holes)"),
     triangle6 = _("Triangle (21 holes)"),
     square5   = _("Square (25 holes)"),
+}
+
+-- The boards' English names (msgids), for the records.
+local BOARD_EN = {
+    english = "English (33 holes)", french = "French (37 holes)",
+    triangle = "Triangle (15 holes)", triangle6 = "Triangle (21 holes)",
+    square5 = "Square (25 holes)",
 }
 
 local DIFFICULTY_LABELS = {
@@ -198,6 +206,21 @@ function PegSolitaireScreen:_recordEnd()
     end
 end
 
+-- Records (game-common's puzzle_stats.lua): a puzzle won by the player
+-- (one peg left), not stepped through with the solution nor with a hint
+-- played. Puzzles start in _startPuzzle, so the puzzle says itself whether
+-- it is a Daily Challenge (its date).
+function PegSolitaireScreen:solveRecord()
+    local b = self.board
+    if not b:isWon() or b:isShowingSolution() or not b.puzzle then return nil end
+    return {
+        size     = BOARD_EN[b.puzzle.board] or "",
+        level    = b.puzzle.difficulty or "",
+        daily    = PuzzleStats.dayOfDate(b.daily) or false,
+        assisted = b:getHintsUsed() > 0,
+    }
+end
+
 -- The first puzzle of the board (easiest first) not solved yet, other than
 -- the one in play; the one after the current puzzle once all are solved.
 function PegSolitaireScreen:_nextUnsolved(board)
@@ -214,6 +237,7 @@ end
 
 function PegSolitaireScreen:_startPuzzle(pz, daily)
     if not pz or not self.board:setPuzzle(pz, daily) then return false end
+    self:newPuzzle() -- records: a new puzzle, from whichever menu
     self:_cancelWarnCheck()
     self.hint_cell = nil
     self:_save()
